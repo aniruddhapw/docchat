@@ -1,4 +1,5 @@
 # One command: `docker compose up --build`, then open http://localhost:3000
+name: docchat
 services:
   db:
     image: pgvector/pgvector:pg17
