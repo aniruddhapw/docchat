@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildAnswerPrompt } from "../src/rag/prompt.js";
 import type { Passage } from "../src/rag/retrieve.js";
-import { figuresIn, normalizeNumber, verifyAnswer } from "../src/rag/verify.js";
+import { answerSourceDocuments, figuresIn, normalizeNumber, verifyAnswer } from "../src/rag/verify.js";
 
 const passage = (content: string, title = "Report.pdf"): Passage => ({
   chunkId: "c",
@@ -91,5 +91,27 @@ describe("buildAnswerPrompt", () => {
   it("includes the rewritten question only when it differs", () => {
     expect(buildAnswerPrompt("and Europe?", "What was Europe's revenue?", [])).toContain("with context from the conversation");
     expect(buildAnswerPrompt("Same?", "Same?", [])).not.toContain("with context");
+  });
+});
+
+describe("answerSourceDocuments", () => {
+  const vendor = passage("Client shall pay invoices within 45 days of receipt. Late payments incur interest of 1.5% per month.", "Vendor-Agreement.txt");
+  const pricing = passage("| Plan | Monthly |\n| Pro | $59 |", "Pricing-Sheet-2025.md");
+  const all = [vendor, pricing];
+  const cite = (p: Passage, n: number) => ({ n, documentId: p.documentId, documentTitle: p.documentTitle, versionId: "v", versionNumber: 1, pageStart: null, pageEnd: null, section: null, quote: p.content });
+
+  it("includes cited documents only, when nothing else leaks", () => {
+    expect(answerSourceDocuments("Pro costs $59 per month [1].", all, [cite(pricing, 1)])).toEqual([pricing.documentId]);
+  });
+
+  it("includes an uncited document named in the answer", () => {
+    const ids = answerSourceDocuments("Not found. The documents include pricing and a vendor agreement.", all, []);
+    expect(ids).toContain(vendor.documentId);
+  });
+
+  it("includes an uncited document whose words or figures the answer repeats", () => {
+    expect(answerSourceDocuments("Invoices are due within 45 days of receipt, per the contract.", all, [])).toContain(vendor.documentId);
+    expect(answerSourceDocuments("Interest is charged at 1.5% monthly.", all, [])).toEqual([]); // 2 digits: too common to count
+    expect(answerSourceDocuments("The Pro plan is 59 dollars.", all, [])).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@ import { pool, withTransaction } from "../db/pool.js";
 import { HttpError } from "../lib/errors.js";
 import { standaloneQuestion, streamAnswer, type HistoryTurn } from "../rag/answer.js";
 import { retrieve } from "../rag/retrieve.js";
-import { verifyAnswer } from "../rag/verify.js";
+import { answerSourceDocuments, verifyAnswer } from "../rag/verify.js";
 
 export const chatRouter = Router();
 chatRouter.use(requireUser);
@@ -159,9 +159,6 @@ chatRouter.post("/chat", chatLimiter, async (req, res) => {
     let status: "answered" | "not_found";
     let citations: Citation[] = [];
     let warnings: string[] = [];
-    // Every document whose text the model saw, cited or not: if one is deleted,
-    // this answer may contain text from it and must be redacted.
-    const sourceDocumentIds = [...new Set(passages.map((p) => p.documentId))];
 
     if (documentsSearched === 0) {
       status = "not_found";
@@ -198,7 +195,8 @@ chatRouter.post("/chat", chatLimiter, async (req, res) => {
         [convId, user.id, content, status, JSON.stringify(citations), JSON.stringify(warnings)],
       );
       const saved = rows[0]!;
-      const docIds = sourceDocumentIds;
+      // Documents this answer depends on; deleting any of them redacts it.
+      const docIds = answerSourceDocuments(content, passages, citations);
       if (docIds.length > 0) {
         await client.query(
           "INSERT INTO message_sources (message_id, document_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING",

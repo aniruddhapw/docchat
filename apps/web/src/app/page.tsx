@@ -1,5 +1,5 @@
-import { AppHome } from "@/components/AppHome";
+import { AppShell } from "@/components/app/AppShell";
 
 export default function Home() {
-  return <AppHome />;
+  return <AppShell />;
 }

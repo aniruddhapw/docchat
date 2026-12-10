@@ -102,6 +102,27 @@ happens to the ones that don't cite.
 **Fix:** Record every document whose passages were shown to the model, cited or not.
 This over-redacts slightly, which is the right direction for a privacy guarantee.
 
+### 7. Over-correcting entry 6: redacting answers that never used the document
+**What happened:** The fix in entry 6 (redact every answer whose search results included
+the deleted document) was safe on paper. But with a handful of documents, nearly every
+question retrieves passages from all of them. Deleting one vendor agreement wiped out an
+unrelated answer about plan pricing that cited only the pricing sheet. Applied to a real
+library, deleting any document would destroy most of the user's chat history. That is a
+bad product even if it is a safe one.
+
+**How it was caught:** Clicking through the delete flow in the browser, not in a test.
+The API-level check from entry 6 only asserted that the deleted text was gone, which was
+true. It never asked whether anything *else* had been lost.
+
+**Fix:** An answer depends on a document if it cites it, or if the answer shows evidence of
+its content: the document's name ("the vendor agreement"), a 3+ digit figure from its
+passages, or a five-word run copied from them. Re-tested: deleting the quarterly report now
+redacts the revenue answer and a "not found" reply that mentioned its revenue figures, and
+leaves the pricing and refund answers intact. Unit tests cover all three signals.
+
+**Lesson:** For a requirement like "when I delete something, I expect it to be gone", test
+both directions: that the thing is gone, and that nothing else went with it.
+
 ### Smaller catches in the same milestone
 - A question made only of stopwords ("what is it") produced an empty keyword query,
   which Postgres rejects as a syntax error and which would have failed the whole request.

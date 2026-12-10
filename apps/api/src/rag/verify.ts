@@ -109,3 +109,43 @@ export function normalizeNumber(raw: string): string | null {
   const n = Number(digits);
   return Number.isFinite(n) ? String(n) : null;
 }
+
+/**
+ * Documents an answer depends on, used to redact the answer if one is deleted.
+ *
+ * Cited documents always count. An uncited document counts if the answer shows signs
+ * of its content: its name ("the vendor agreement"), a 3+ digit figure from its passages,
+ * or a run of five words copied from them. That catches uncited restatement without wiping
+ * every answer that merely had the document among its search results.
+ */
+export function answerSourceDocuments(answer: string, passages: Passage[], citations: Citation[]): string[] {
+  const out = new Set(citations.map((c) => c.documentId));
+  const text = normalizeWords(answer);
+  const answerFigures = new Set(figuresIn(answer).filter((f) => f.normalized.replace(/\D/g, "").length >= 3).map((f) => f.normalized));
+  const answerShingles = shingles(text, 5);
+
+  for (const p of passages) {
+    if (out.has(p.documentId)) continue;
+    const name = normalizeWords(p.documentTitle.replace(/\.[a-z0-9]+$/i, ""));
+    const mentionsName = name.length >= 4 && ` ${text} `.includes(` ${name} `);
+    const sharesFigure = numbersIn(p.content).some((n) => answerFigures.has(n));
+    const sharesWords = [...shingles(normalizeWords(p.content), 5)].some((s) => answerShingles.has(s));
+    if (mentionsName || sharesFigure || sharesWords) out.add(p.documentId);
+  }
+  return [...out];
+}
+
+function normalizeWords(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/\[\d+\]/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function shingles(words: string, n: number): Set<string> {
+  const w = words.split(" ").filter(Boolean);
+  const out = new Set<string>();
+  for (let i = 0; i + n <= w.length; i++) out.add(w.slice(i, i + n).join(" "));
+  return out;
+}
