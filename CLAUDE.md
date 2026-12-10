@@ -16,6 +16,9 @@ Stack: TypeScript everywhere, Next.js + Tailwind frontend, Express backend.
 - `npm run dev` — Postgres in Docker, API on :4000, web on :3000
 - `docker compose up --build` — the whole stack, production builds
 - `npm run typecheck`, `npm run lint -w web`, `npm test`
+- `npm test` includes integration tests (`apps/api/test/integration`) that run the real app and SQL
+  against a `docchat_test` database it recreates each run (needs `npm run db:up`). OpenAI is mocked
+  there. **Any new route or query that touches user data gets a case in `isolation.test.ts`.**
 - `npm run eval -w api` — answer-quality eval against the running API (real models, a few cents).
   Run it after any change to retrieval, prompts or verification. `BASE_URL` targets another host.
 

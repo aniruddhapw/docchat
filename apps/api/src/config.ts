@@ -17,6 +17,10 @@ const envSchema = z.object({
   OPENAI_EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
   MAX_UPLOAD_MB: z.coerce.number().positive().default(25),
   MAX_DOCUMENTS_PER_USER: z.coerce.number().int().positive().default(200),
+  // Total file storage per user, across all documents and versions.
+  MAX_STORAGE_MB_PER_USER: z.coerce.number().positive().default(1000),
+  // Caps model spend per account; the per-minute limit only stops bursts.
+  MAX_QUESTIONS_PER_DAY: z.coerce.number().int().positive().default(300),
 });
 
 export type Config = z.infer<typeof envSchema> & { cookieSecure: boolean };

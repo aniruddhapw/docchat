@@ -138,14 +138,22 @@ function readUpload(req: Request): IncomingFile {
 async function addVersion(client: PoolClient, userId: string, documentId: string, file: IncomingFile): Promise<UploadOutcome> {
   const { rows } = await client.query<{ sha256: string | null; status: string | null; max_version: number | null }>(
     `SELECT cv.sha256, cv.status,
-            (SELECT max(version_number) FROM document_versions WHERE document_id = $1) AS max_version
+            (SELECT max(version_number) FROM document_versions WHERE document_id = $1 AND user_id = $2) AS max_version
        FROM documents d LEFT JOIN document_versions cv ON cv.id = d.current_version_id
-      WHERE d.id = $1`,
-    [documentId],
+      WHERE d.id = $1 AND d.user_id = $2`,
+    [documentId, userId],
   );
   const current = rows[0];
   // Same bytes as the version already in use: nothing to do.
   if (current?.sha256 === file.sha256 && current.status !== "failed") return "unchanged";
+
+  const { rows: used } = await client.query<{ bytes: string }>(
+    "SELECT coalesce(sum(size_bytes), 0) AS bytes FROM document_versions WHERE user_id = $1",
+    [userId],
+  );
+  if (Number(used[0]!.bytes) + file.bytes.length > config.MAX_STORAGE_MB_PER_USER * 1024 * 1024) {
+    throw new HttpError(403, `You've used your ${config.MAX_STORAGE_MB_PER_USER} MB of storage. Delete some documents to upload more.`);
+  }
 
   const versionNumber = (current?.max_version ?? 0) + 1;
   const { rows: inserted } = await client.query<{ id: string }>(
@@ -153,11 +161,15 @@ async function addVersion(client: PoolClient, userId: string, documentId: string
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
     [documentId, userId, versionNumber, file.filename, file.mimeType, file.bytes.length, file.sha256, file.bytes],
   );
-  await client.query("UPDATE documents SET current_version_id = $2, updated_at = now() WHERE id = $1", [documentId, inserted[0]!.id]);
+  await client.query("UPDATE documents SET current_version_id = $2, updated_at = now() WHERE id = $1 AND user_id = $3", [
+    documentId,
+    inserted[0]!.id,
+    userId,
+  ]);
   // A failed or never-finished version is replaced, not kept: only a ready version is worth restoring.
   await client.query(
-    "DELETE FROM document_versions WHERE document_id = $1 AND id <> $2 AND status <> 'ready'",
-    [documentId, inserted[0]!.id],
+    "DELETE FROM document_versions WHERE document_id = $1 AND user_id = $3 AND id <> $2 AND status <> 'ready'",
+    [documentId, inserted[0]!.id, userId],
   );
   return versionNumber === 1 ? "created" : "new_version";
 }

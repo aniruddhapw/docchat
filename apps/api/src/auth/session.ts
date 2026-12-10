@@ -23,6 +23,7 @@ declare module "express-serve-static-core" {
 export async function createSession(res: Response, userId: string): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const ttlMs = config.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+  await pool.query("DELETE FROM sessions WHERE user_id = $1 AND expires_at <= now()", [userId]);
   await pool.query(
     "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + $3 * interval '1 millisecond')",
     [hashToken(token), userId, ttlMs],

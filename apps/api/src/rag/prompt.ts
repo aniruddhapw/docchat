@@ -13,10 +13,16 @@ Rules:
 6. Copy figures, dates, names and defined terms exactly as written. If you calculate something (a total, a difference), say it is calculated and cite the inputs.
 7. Be concise: short paragraphs or a bulleted list. Refer to documents by their name, not as "passages".`;
 
-/** Passage text is user-supplied: neutralise anything that could close our delimiter. */
-function escapePassage(text: string): string {
-  return text.replace(/<\/?passage/gi, (m) => m.replace("<", "&lt;"));
+/**
+ * Document text, titles and headings are user-supplied: neutralise anything that could
+ * open or close our delimiters, so a document can't forge a passage boundary.
+ */
+function escapeDelimiters(text: string): string {
+  return text.replace(/<(\/?)(passages?)/gi, "&lt;$1$2");
 }
+
+/** An attribute value: quoted, with delimiters escaped. */
+const attr = (value: string) => JSON.stringify(escapeDelimiters(value));
 
 function pages(p: Passage): string | null {
   if (p.pageStart === null) return null;
@@ -27,11 +33,11 @@ export function buildAnswerPrompt(question: string, standaloneQuestion: string, 
   const blocks = passages.map((p, i) => {
     const attrs = [
       `id="${i + 1}"`,
-      `document=${JSON.stringify(p.documentTitle)}`,
+      `document=${attr(p.documentTitle)}`,
       pages(p) ? `pages="${pages(p)}"` : null,
-      p.section ? `section=${JSON.stringify(p.section)}` : null,
+      p.section ? `section=${attr(p.section)}` : null,
     ].filter(Boolean);
-    return `<passage ${attrs.join(" ")}>\n${escapePassage(p.content)}\n</passage>`;
+    return `<passage ${attrs.join(" ")}>\n${escapeDelimiters(p.content)}\n</passage>`;
   });
   const asked =
     standaloneQuestion.trim() !== question.trim()

@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { askSchema, type ChatEvent, type ChatMessage, type Citation, type ConversationSummary } from "shared";
 import { currentUser, requireUser } from "../auth/session.js";
+import { config } from "../config.js";
 import { pool, withTransaction } from "../db/pool.js";
 import { HttpError } from "../lib/errors.js";
 import { standaloneQuestion, streamAnswer, type HistoryTurn } from "../rag/answer.js";
@@ -117,6 +118,13 @@ chatRouter.post("/chat", chatLimiter, async (req, res) => {
   // Create or load the conversation and store the question before streaming starts,
   // so validation and ownership errors still come back as normal JSON errors.
   const { convId, userMessage, history } = await withTransaction(async (client) => {
+    const { rows: today } = await client.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM messages WHERE user_id = $1 AND role = 'user' AND created_at > now() - interval '1 day'",
+      [user.id],
+    );
+    if (today[0]!.n >= config.MAX_QUESTIONS_PER_DAY) {
+      throw new HttpError(429, `You've reached the limit of ${config.MAX_QUESTIONS_PER_DAY} questions a day. Try again tomorrow.`);
+    }
     let convId = input.conversationId;
     if (convId) {
       const { rowCount } = await client.query("SELECT 1 FROM conversations WHERE id = $1 AND user_id = $2 FOR UPDATE", [convId, user.id]);
@@ -129,10 +137,10 @@ chatRouter.post("/chat", chatLimiter, async (req, res) => {
     const { rows: hist } = await client.query<{ role: "user" | "assistant"; content: string }>(
       `SELECT role, content FROM (
          SELECT role, content, created_at FROM messages
-          WHERE conversation_id = $1 AND (status IS NULL OR status IN ('answered', 'not_found'))
+          WHERE conversation_id = $1 AND user_id = $3 AND (status IS NULL OR status IN ('answered', 'not_found'))
           ORDER BY created_at DESC LIMIT $2) t
         ORDER BY created_at`,
-      [convId, HISTORY_TURNS],
+      [convId, HISTORY_TURNS, user.id],
     );
     const { rows } = await client.query<MessageRow>(
       `INSERT INTO messages (conversation_id, user_id, role, content) VALUES ($1, $2, 'user', $3)
