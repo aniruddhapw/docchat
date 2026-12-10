@@ -54,3 +54,55 @@ export interface DocumentInfo {
 export type UploadOutcome = "created" | "new_version" | "unchanged";
 
 export const SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".txt", ".md"] as const;
+
+// ---------- chat ----------
+
+export type AnswerStatus = "answered" | "not_found" | "redacted" | "error";
+
+/** A passage an answer cites. `n` matches the [n] marker in the answer text. */
+export interface Citation {
+  n: number;
+  documentId: string;
+  documentTitle: string;
+  versionId: string;
+  versionNumber: number;
+  pageStart: number | null;
+  pageEnd: number | null;
+  section: string | null;
+  /** The cited passage's text, so the user can check the answer against it. */
+  quote: string;
+  /** True when the document has been replaced by a newer version since this answer. */
+  outdated?: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: AnswerStatus | null;
+  citations: Citation[];
+  warnings: string[];
+  createdAt: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
+
+/** Server-sent events streamed by POST /api/chat. */
+export type ChatEvent =
+  | { type: "conversation"; conversationId: string; userMessage: ChatMessage }
+  | { type: "status"; stage: "searching" | "answering" }
+  | { type: "delta"; text: string }
+  | { type: "done"; message: ChatMessage }
+  | { type: "error"; error: string };
+
+export const askSchema = z.object({
+  conversationId: z.uuid().optional(),
+  question: z.string().trim().min(1, "Type a question").max(2000, "Keep questions under 2000 characters"),
+  /** Limit the search to these documents. Omit to search all of them. */
+  documentIds: z.array(z.uuid()).max(500).optional(),
+});
+export type AskInput = z.infer<typeof askSchema>;

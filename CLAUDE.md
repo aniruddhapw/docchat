@@ -16,6 +16,8 @@ Stack: TypeScript everywhere, Next.js + Tailwind frontend, Express backend.
 - `npm run dev` — Postgres in Docker, API on :4000, web on :3000
 - `docker compose up --build` — the whole stack, production builds
 - `npm run typecheck`, `npm run lint -w web`, `npm test`
+- `npm run eval -w api` — answer-quality eval against the running API (real models, a few cents).
+  Run it after any change to retrieval, prompts or verification. `BASE_URL` targets another host.
 
 ## Non-negotiable rules (these come from what people need from a document assistant)
 1. **Tenant isolation.** Every query that touches user data filters by the signed-in
@@ -31,6 +33,12 @@ Stack: TypeScript everywhere, Next.js + Tailwind frontend, Express backend.
    embeddings in the same transaction. No soft deletes for user content.
 6. **No secrets in the repo.** Config comes from `.env` (gitignored); document new
    variables in `.env.example`.
+
+## How answering works (apps/api/src/rag)
+retrieve.ts (hybrid vector + keyword, RRF, current versions only) → answer.ts (follow-up
+rewrite, streamed grounded answer, NOT_FOUND marker) → verify.ts (drop invalid citations,
+flag uncited answers and figures not in the cited passages). Every document whose passages
+were shown to the model is recorded in message_sources, so deleting it redacts the answer.
 
 ## Conventions
 - Validate every request body with zod (`shared` schemas where the web app needs them too).

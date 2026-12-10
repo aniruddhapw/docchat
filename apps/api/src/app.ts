@@ -5,6 +5,7 @@ import { loadUser } from "./auth/session.js";
 import { config } from "./config.js";
 import { errorHandler } from "./lib/errors.js";
 import { authRouter } from "./routes/auth.js";
+import { chatRouter } from "./routes/chat.js";
 import { documentsRouter } from "./routes/documents.js";
 
 export function createApp() {
@@ -21,6 +22,7 @@ export function createApp() {
   });
   app.use("/api/auth", authRouter);
   app.use("/api/documents", documentsRouter);
+  app.use("/api", chatRouter);
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found" });

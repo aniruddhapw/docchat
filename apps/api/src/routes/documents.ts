@@ -261,9 +261,25 @@ documentsRouter.get("/:id/file", async (req, res) => {
   res.send(file.file_bytes);
 });
 
-/** Permanently delete a document: every version's file bytes, chunks and embeddings. */
+/**
+ * Permanently delete a document: every version's file bytes, chunks and embeddings.
+ * Chat answers that quoted it are redacted too, since they contain text taken from it.
+ */
 documentsRouter.delete("/:id", async (req, res) => {
-  const { rowCount } = await pool.query("DELETE FROM documents WHERE id = $1 AND user_id = $2", [docId(req), currentUser(req).id]);
-  if (!rowCount) throw new HttpError(404, "Document not found");
+  const user = currentUser(req);
+  const id = docId(req);
+  await withTransaction(async (client) => {
+    const { rowCount } = await client.query("SELECT 1 FROM documents WHERE id = $1 AND user_id = $2 FOR UPDATE", [id, user.id]);
+    if (!rowCount) throw new HttpError(404, "Document not found");
+    await client.query(
+      `UPDATE messages
+          SET content = 'This answer was removed because a document it used was deleted.',
+              status = 'redacted', citations = '[]', warnings = '[]'
+        WHERE user_id = $2 AND id IN (SELECT message_id FROM message_sources WHERE document_id = $1)`,
+      [id, user.id],
+    );
+    await client.query("DELETE FROM message_sources WHERE document_id = $1", [id]);
+    await client.query("DELETE FROM documents WHERE id = $1 AND user_id = $2", [id, user.id]);
+  });
   res.status(204).end();
 });

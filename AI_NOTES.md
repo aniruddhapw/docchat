@@ -86,3 +86,26 @@ redirect that the pages already handle.
 
 **Lesson:** An error message names a symptom. "It went away" is not verification;
 re-running the test that found the bug is.
+
+### 6. Delete-redaction that only covered cited documents
+**What happened:** To honour "when I delete something, I expect it to be gone", answers
+record which documents they drew on, and deleting a document redacts those answers. The
+AI's first version recorded only the documents an answer *cited*. But the model sees
+every retrieved passage and can restate one without citing it. A "not found" reply often
+does exactly that ("the documents do include payment terms…"). Those answers would
+keep text from a deleted document.
+
+**How it was caught:** Re-reading the delete test's output: one redacted answer was a
+"not found" reply that happened to cite things. That raised the question of what
+happens to the ones that don't cite.
+
+**Fix:** Record every document whose passages were shown to the model, cited or not.
+This over-redacts slightly, which is the right direction for a privacy guarantee.
+
+### Smaller catches in the same milestone
+- A question made only of stopwords ("what is it") produced an empty keyword query,
+  which Postgres rejects as a syntax error and which would have failed the whole request.
+  Caught by trying edge-case inputs against the SQL before wiring it in.
+- While a new version was processing, answers said "the documents don't mention X".
+  That's true of what was searched, but misleading. Answers now say which documents were
+  skipped because they're still processing.
