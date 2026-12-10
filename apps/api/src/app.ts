@@ -5,6 +5,7 @@ import { loadUser } from "./auth/session.js";
 import { config } from "./config.js";
 import { errorHandler } from "./lib/errors.js";
 import { authRouter } from "./routes/auth.js";
+import { documentsRouter } from "./routes/documents.js";
 
 export function createApp() {
   const app = express();
@@ -19,6 +20,7 @@ export function createApp() {
     res.json({ ok: true });
   });
   app.use("/api/auth", authRouter);
+  app.use("/api/documents", documentsRouter);
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found" });

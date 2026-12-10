@@ -32,3 +32,57 @@ The installed Next.js is 16.5, which is newer than the AI's training data: `midd
 is now `proxy.ts`, and `LayoutProps` is a generated type that needs `next typegen` before
 `tsc`. The AI read the docs bundled in `node_modules/next/dist/docs` instead of writing
 from memory. The typecheck failure on `LayoutProps` was the signal.
+
+### 3. A chunker that silently dropped text
+**What happened:** The first version of the chunk-packing loop cleared the pending
+chunk when a heading arrived, if that chunk held only paragraphs. The goal was to stop
+the previous chunk's overlap paragraph from bleeding into a new section. But a short
+paragraph that hadn't been flushed yet looked identical, so text that sat directly
+above a heading would never be indexed or searchable. Nothing would error: answers
+would just quietly miss it.
+
+**How it was caught:** In code review, before tests existed, by asking "what is in
+`current` at this point, and where did it come from?" The fix tracks the carried-over
+overlap in its own variable, so overlap and fresh content can't be confused. A
+regression test now checks that every paragraph appears in some chunk.
+
+### 4. Header/footer stripping that deleted real content
+**What happened:** To keep running footers ("Confidential — Page 3 of 40") out of
+every chunk, the AI's first rule dropped any line in the top or bottom two lines of a
+page whose text, ignoring digits, repeated on 60% of pages. That also matches real
+content such as "Schedule 1", "Schedule 2", … at the top of each page, or a short page
+whose only line follows a pattern. The text would vanish from the index with no error.
+**For this product that is the worst kind of bug:** the user gets a confident "not found"
+or an answer missing the clause.
+
+**How it was caught:** A unit test built a 4-page PDF whose body lines were
+"Body text of page N." and asserted that page 3's text survived. It didn't.
+
+**Fix:** Bias toward keeping text. Leaving a footer in costs a little noise; deleting a
+clause gives wrong answers. A line is now stripped only if all of these hold: it is the
+single outermost line, it sits apart from the body, it repeats at the same height on most
+pages, and the page keeps other text. Two regression tests cover it. Fixing it also
+exposed that body font size was estimated with a per-line median that headings skew on
+short pages; it now uses the size that sets the most characters.
+
+### 5. Large uploads through Next.js, and a confident wrong diagnosis
+**What happened:** Uploads go browser → Next.js → (rewrite) → Express. Files over 10MB
+failed with a 500, though the API accepts up to 25MB. Next's log said "Request body
+exceeded 10MB" and pointed at the `proxy.ts` (formerly middleware) body-size setting.
+The AI concluded that having a `proxy.ts` made Next buffer bodies, deleted the file,
+and wrote that up here as the fix.
+
+**How it was caught:** The same size-ladder test (5, 9, 11, 20, 27MB), rerun after the
+"fix", still failed, now as a 30-second hang. The AI then read Next's source
+(`router-server.js`, `body-streams.js`) instead of reasoning from the error message.
+Next forwards **every** external rewrite through a cloned body stream, capped by
+`experimental.proxyClientMaxBodySize` (default 10MB), whether or not a proxy file exists.
+Removing `proxy.ts` only changed which code path hit the cap.
+
+**Fix:** Set `proxyClientMaxBodySize` to 30MB, above the API's 25MB limit, so oversized
+files reach Express and get its clear "too large" error. Uploads of 11MB and 20MB now
+pass; 27MB gets a proper 413. `proxy.ts` stays removed because it only did an optimistic
+redirect that the pages already handle.
+
+**Lesson:** An error message names a symptom. "It went away" is not verification;
+re-running the test that found the bug is.

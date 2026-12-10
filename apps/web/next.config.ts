@@ -8,6 +8,12 @@ const apiUrl = process.env.API_INTERNAL_URL ?? "http://localhost:4000";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  experimental: {
+    // Next caps request bodies forwarded through rewrites (default 10MB) and silently
+    // stalls bigger ones. Keep this above the API's MAX_UPLOAD_MB (25MB) plus multipart
+    // overhead, so oversized files reach Express and get its clear "too large" error.
+    proxyClientMaxBodySize: "30mb",
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

@@ -10,6 +10,13 @@ const envSchema = z.object({
   // Secure cookies need HTTPS. Defaults to on in production; the local Docker
   // setup serves plain HTTP, so it turns this off explicitly.
   COOKIE_SECURE: z.enum(["true", "false"]).optional(),
+  OPENAI_API_KEY: z.string().min(1, "OPENAI_API_KEY is required (see .env.example)"),
+  OPENAI_CHAT_MODEL: z.string().default("gpt-5.4-mini"),
+  OPENAI_FAST_MODEL: z.string().default("gpt-5.4-nano"),
+  // Must produce 1536-dimension vectors to match the chunks.embedding column.
+  OPENAI_EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
+  MAX_UPLOAD_MB: z.coerce.number().positive().default(25),
+  MAX_DOCUMENTS_PER_USER: z.coerce.number().int().positive().default(200),
 });
 
 export type Config = z.infer<typeof envSchema> & { cookieSecure: boolean };

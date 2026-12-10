@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { credentialsSchema, type PublicUser } from "shared";
 import { api, ApiRequestError } from "@/lib/api";
 
@@ -31,6 +31,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  // Already signed in? Skip the form.
+  useEffect(() => {
+    api<{ user: PublicUser }>("/auth/me")
+      .then(() => router.replace("/"))
+      .catch(() => {});
+  }, [router]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

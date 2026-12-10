@@ -37,5 +37,11 @@ Stack: TypeScript everywhere, Next.js + Tailwind frontend, Express backend.
 - Throw `HttpError(status, message)` in routes; the error handler formats responses.
   Express 5 forwards async errors, so no try/catch wrappers in routes.
 - The browser talks only to the Next.js origin; `/api/*` is rewritten to Express.
-  Do not add CORS.
+  Do not add CORS. Next caps bodies forwarded through rewrites at
+  `experimental.proxyClientMaxBodySize` (set in `next.config.ts`); keep it above the
+  API's `MAX_UPLOAD_MB`, or large uploads hang until the 30s proxy timeout.
 - Keep a log in `AI_NOTES.md` of every place the AI got something wrong and how it was caught.
+
+## Code quality
+- write easy to understand functions and code
+- dont use complex logic unless its absolutly nessacery
