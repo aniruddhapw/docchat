@@ -152,6 +152,23 @@ looked like a gap in the tests, but the cause was that retrieval filters by `use
 two layers (documents and chunks), so one removal leaks nothing. Removing both layers
 failed the right test. Both layers stay on purpose.
 
+### 10. Years and file names counted as "this answer used that document"
+**What happened:** Entry 7's fix decides which answers depend on a deleted document by
+looking for its figures, words or name in the answer. It counted *any* shared 3+ digit
+number. An answer citing "Pricing-Sheet-2025.md, revised June 2025" shared "2025" with a
+vendor agreement that starts "1 January 2025", so deleting the vendor agreement removed two
+pricing answers that never used it.
+
+**How it was caught:** Recording the demo video. I reviewed frames of the recording and
+saw four answers removed where one was expected. No test covered dates or numbers inside
+file names.
+
+**Fix:** Document titles are removed from the answer before comparing figures, and
+four-digit years don't count. A unit test reproduces the case and fails on the old code.
+
+**Lesson:** Watching the product end to end, the way a user would, keeps finding what
+unit tests written by the same author miss.
+
 ### Smaller catches in the same milestone
 - A question made only of stopwords ("what is it") produced an empty keyword query,
   which Postgres rejects as a syntax error and which would have failed the whole request.

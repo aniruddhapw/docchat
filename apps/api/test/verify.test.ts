@@ -109,6 +109,12 @@ describe("answerSourceDocuments", () => {
     expect(ids).toContain(vendor.documentId);
   });
 
+  it("ignores years and figures inside file names, which unrelated documents share", () => {
+    const dated = passage("The agreement starts on 1 January 2025 and runs for 24 months.", "Vendor-Agreement.txt");
+    const answer = "Pricing-Sheet-2025.md, revised June 2025, lists the Pro plan at $69 [1].";
+    expect(answerSourceDocuments(answer, [dated, pricing], [cite(pricing, 1)])).toEqual([pricing.documentId]);
+  });
+
   it("includes an uncited document whose words or figures the answer repeats", () => {
     expect(answerSourceDocuments("Invoices are due within 45 days of receipt, per the contract.", all, [])).toContain(vendor.documentId);
     expect(answerSourceDocuments("Interest is charged at 1.5% monthly.", all, [])).toEqual([]); // 2 digits: too common to count

@@ -121,7 +121,15 @@ export function normalizeNumber(raw: string): string | null {
 export function answerSourceDocuments(answer: string, passages: Passage[], citations: Citation[]): string[] {
   const out = new Set(citations.map((c) => c.documentId));
   const text = normalizeWords(answer);
-  const answerFigures = new Set(figuresIn(answer).filter((f) => f.normalized.replace(/\D/g, "").length >= 3).map((f) => f.normalized));
+  // File names ("Pricing-Sheet-2025.md") and years are shared by unrelated documents,
+  // so neither counts as evidence that the answer used a document's content.
+  let answerWithoutTitles = answer;
+  for (const p of passages) answerWithoutTitles = answerWithoutTitles.split(p.documentTitle).join(" ");
+  const answerFigures = new Set(
+    figuresIn(answerWithoutTitles)
+      .map((f) => f.normalized)
+      .filter((n) => n.replace(/\D/g, "").length >= 3 && !isYear(n)),
+  );
   const answerShingles = shingles(text, 5);
 
   for (const p of passages) {
@@ -133,6 +141,11 @@ export function answerSourceDocuments(answer: string, passages: Passage[], citat
     if (mentionsName || sharesFigure || sharesWords) out.add(p.documentId);
   }
   return [...out];
+}
+
+/** "2025" -> true. Years appear in many documents, so they don't tie an answer to one. */
+function isYear(n: string): boolean {
+  return /^(19|20)\d\d$/.test(n);
 }
 
 function normalizeWords(s: string): string {
